@@ -22,6 +22,13 @@ COLUNAS = ["cnpj", "razao_social", "nome_fantasia", "porte", "atividade", "cidad
            "endereco", "cep", "telefone1", "telefone2", "email", "status_email", "inicio_atividade"]
 
 
+def _tel(c):  # a Receita grava "(0000) 00000000" quando não há telefone
+    return f"case when {c} like '(0000)%' then null else {c} end as {c}"
+
+
+SELECT = ",".join(_tel(c) if c.startswith("telefone") else c for c in COLUNAS)
+
+
 def sem_acento(s):
     return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
 
@@ -128,13 +135,13 @@ class H(BaseHTTPRequestHandler):
                 pag = max(1, int(qs.get("pag", ["1"])[0]))
                 por = min(100, max(5, int(qs.get("por", ["25"])[0])))
                 tot, _ = q(f"select count(*) from '{PARQUET}'{where}", p)
-                rows, cols = q(f"select {','.join(COLUNAS)} from '{PARQUET}'{where} limit {por} offset {(pag-1)*por}", p)
+                rows, cols = q(f"select {SELECT} from '{PARQUET}'{where} limit {por} offset {(pag-1)*por}", p)
                 return self.enviar({"total": tot[0][0], "pagina": pag, "por": por,
                                     "linhas": [dict(zip(cols, r)) for r in rows]})
             if u.path == "/api/baixar":
                 where, p = filtros(qs)
                 limite = min(500000, max(1, int(qs.get("limite", ["50000"])[0])))
-                rows, cols = q(f"select {','.join(COLUNAS)} from '{PARQUET}'{where} limit {limite}", p)
+                rows, cols = q(f"select {SELECT} from '{PARQUET}'{where} limit {limite}", p)
                 buf = io.StringIO()
                 w = csv.writer(buf, delimiter=";")
                 w.writerow(cols)
