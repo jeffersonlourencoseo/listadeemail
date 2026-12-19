@@ -29,13 +29,19 @@
   .chk input{accent-color:var(--brand);width:16px;height:16px}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .chip{background:var(--brand-soft);color:var(--brand);border-radius:999px;padding:3px 6px 3px 10px;font-size:13px;display:inline-flex;gap:6px;align-items:center}
+  .chip.nome{background:#e6eefb;color:#1d4f9a}
+  .chip.sem{background:#fde8e8;color:#a12626}
+  .sug li.nm{border-top:1px solid var(--line);color:#1d4f9a}
+  .sug li.nm.neg{color:#a12626}
   .chip button{border:0;background:none;color:inherit;cursor:pointer;font-size:15px;line-height:1;padding:0 3px}
   .sug{position:relative}
   .sug ul{position:absolute;z-index:5;left:0;right:0;top:100%;margin:2px 0 0;padding:4px;list-style:none;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.1);max-height:300px;overflow:auto}
   .sug li{padding:7px 9px;border-radius:6px;cursor:pointer;font-size:14px;display:flex;justify-content:space-between;gap:10px}
   .sug li:hover,.sug li.on{background:var(--brand-soft)}
   .sug li small{color:var(--muted);white-space:nowrap}
-  .hint{font-size:12px;color:var(--muted);margin-top:4px}
+  .hint{font-size:12px;color:var(--muted);margin-top:8px;overflow-wrap:anywhere}
+  .chip{max-width:100%;overflow-wrap:anywhere}
+  aside.card{min-width:0}
   .top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
   .count{font-size:30px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
   .count small{display:block;font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
@@ -70,12 +76,14 @@
 
 <div class="wrap">
   <aside class="card">
-    <label class="t" for="ativ">Atividade (nicho)</label>
+    <label class="t" for="ativ">Atividade e nome da empresa</label>
     <div class="sug">
       <input type="text" id="ativ" placeholder="Nome ou código CNAE (ex.: fisioterapia ou 8650-0/04)" autocomplete="off">
       <ul id="sugs" hidden></ul>
     </div>
     <div class="chips" id="chips"></div>
+    <div class="hint">Escolha a atividade (nome ou CNAE) e, se quiser, afine pelo nome da empresa: digite o termo e escolha
+      <b>“Nome contém”</b> (ex.: barbearia). Para excluir, comece com <b>-</b> (ex.: -salao).</div>
 
     <label class="t" for="uf">Estado</label>
     <select id="uf"><option value="">Todos</option></select>
@@ -102,9 +110,6 @@
     <label class="t">Outros</label>
     <label class="chk"><input type="checkbox" id="celular"> Telefone de 8 ou 9 dígitos (pode ser fixo)</label>
     <label class="chk"><input type="checkbox" id="matriz"> Só matriz</label>
-
-    <label class="t" for="texto">Nome contém</label>
-    <input type="text" id="texto" placeholder="parte do nome">
 
     <button class="btn sec" id="limpar" style="width:100%;margin-top:16px">Limpar filtros</button>
   </aside>
@@ -144,7 +149,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const UFS = "AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO".split(" ");
-let ativs = []; let pag = 1; const POR = 25; let total = 0; let timer; let sel = -1;
+let ativs = []; let nomes = []; let pag = 1; const POR = 25; let total = 0; let timer; let sel = -1;
 
 UFS.forEach(u => $("#uf").insertAdjacentHTML("beforeend", `<option>${u}</option>`));
 
@@ -167,7 +172,9 @@ function params(extra = {}) {
   if ($("#ate").value) p.set("ate", $("#ate").value);
   if ($("#celular").checked) p.set("celular", "1");
   if ($("#matriz").checked) p.set("matriz", "1");
-  if ($("#texto").value.trim()) p.set("texto", $("#texto").value.trim());
+  const inc = nomes.filter(n => !n.neg).map(n => n.t), exc = nomes.filter(n => n.neg).map(n => n.t);
+  if (inc.length) p.set("nome", inc.join(","));
+  if (exc.length) p.set("sem", exc.join(","));
   for (const [k, v] of Object.entries(extra)) p.set(k, v);
   return p;
 }
@@ -206,18 +213,30 @@ function agendar() { clearTimeout(timer); pag = 1; timer = setTimeout(buscar, 25
 // nicho: sugestões
 const inp = $("#ativ"), ul = $("#sugs");
 async function sugerir() {
-  const t = inp.value.trim();
-  const r = await fetch("/api/atividades?q=" + encodeURIComponent(t));
-  const itens = (await r.json()).filter(a => !ativs.some(x => x.cnae === a.cnae));
+  const bruto = inp.value.trim();
+  const neg = bruto.startsWith("-");
+  const t = (neg ? bruto.slice(1) : bruto).trim().replace(/,/g, " ");
+  let itens = [];
+  if (!neg) {  // atividades primeiro (Enter escolhe a primeira)
+    const r = await fetch("/api/atividades?q=" + encodeURIComponent(t));
+    itens = (await r.json()).filter(a => !ativs.some(x => x.cnae === a.cnae)).map(a => ({...a, kind: "cnae"}));
+  }
+  if (t.length >= 2) itens.push({kind: "nome", t: t.toLowerCase(), neg});  // opção de filtrar pelo nome da empresa
   sel = -1;
-  ul.innerHTML = itens.map((a, i) => `<li data-i="${i}"><span><b>${esc(cnae(a.cnae))}</b> · ${esc(bonito(a.nome))}</span><small>${a.n.toLocaleString("pt-BR")}</small></li>`).join("");
+  ul.innerHTML = itens.map((a, i) => a.kind === "cnae"
+    ? `<li data-i="${i}"><span><b>${esc(cnae(a.cnae))}</b> · ${esc(bonito(a.nome))}</span><small>${a.n.toLocaleString("pt-BR")}</small></li>`
+    : `<li data-i="${i}" class="nm ${a.neg ? "neg" : ""}"><span>${a.neg ? "Nome NÃO contém" : "Nome contém"} <b>“${esc(a.t)}”</b></span><small>nome da empresa</small></li>`).join("");
   ul._itens = itens; ul.hidden = !itens.length;
 }
 function escolher(a) {
-  ativs.push(a); inp.value = ""; ul.hidden = true; desenharChips(); agendar();
+  if (a.kind === "nome") { if (!nomes.some(n => n.t === a.t && n.neg === a.neg)) nomes.push({t: a.t, neg: a.neg}); }
+  else ativs.push(a);
+  inp.value = ""; ul.hidden = true; desenharChips(); agendar();
 }
 function desenharChips() {
-  $("#chips").innerHTML = ativs.map((a, i) => `<span class="chip">${esc(cnae(a.cnae))} · ${esc(bonito(a.nome))}<button data-i="${i}" title="Remover">×</button></span>`).join("");
+  $("#chips").innerHTML =
+    ativs.map((a, i) => `<span class="chip">${esc(cnae(a.cnae))} · ${esc(bonito(a.nome))}<button data-k="c" data-i="${i}" title="Remover">×</button></span>`).join("") +
+    nomes.map((n, i) => `<span class="chip ${n.neg ? "sem" : "nome"}">${n.neg ? "sem" : "nome"}: ${esc(n.t)}<button data-k="n" data-i="${i}" title="Remover">×</button></span>`).join("");
 }
 inp.addEventListener("input", () => { clearTimeout(inp._t); inp._t = setTimeout(sugerir, 150); });
 inp.addEventListener("focus", sugerir);
@@ -231,7 +250,7 @@ inp.addEventListener("keydown", e => {
 });
 ul.addEventListener("mousedown", e => { const li = e.target.closest("li"); if (li) escolher(ul._itens[+li.dataset.i]); });
 document.addEventListener("click", e => { if (!e.target.closest(".sug")) ul.hidden = true; });
-$("#chips").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { ativs.splice(+b.dataset.i, 1); desenharChips(); agendar(); } });
+$("#chips").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { (b.dataset.k === "n" ? nomes : ativs).splice(+b.dataset.i, 1); desenharChips(); agendar(); } });
 
 // estado -> cidades
 $("#uf").addEventListener("change", async () => {
@@ -242,12 +261,12 @@ $("#uf").addEventListener("change", async () => {
   c.innerHTML = '<option value="">Todas</option>' + cid.map(x => `<option value="${esc(x)}">${esc(bonito(x))}</option>`).join("");
   c.disabled = false; agendar();
 });
-["#cidade", "#status", "#desde", "#ate", "#celular", "#matriz", "#texto"].forEach(s => $(s).addEventListener("input", agendar));
+["#cidade", "#status", "#desde", "#ate", "#celular", "#matriz"].forEach(s => $(s).addEventListener("input", agendar));
 document.querySelectorAll(".porte").forEach(x => x.addEventListener("change", agendar));
 $("#ant").onclick = () => { pag--; buscar(); };
 $("#prox").onclick = () => { pag++; buscar(); };
 $("#baixar").onclick = () => { location.href = "/api/baixar?" + params({limite: $("#limite").value}); };
-$("#limpar").onclick = () => { ativs = []; desenharChips(); document.querySelectorAll("input[type=text],input[type=number]").forEach(i => i.value = "");
+$("#limpar").onclick = () => { ativs = []; nomes = []; desenharChips(); document.querySelectorAll("input[type=text],input[type=number]").forEach(i => i.value = "");
   document.querySelectorAll("input[type=checkbox]").forEach(i => i.checked = false); $("#uf").value = ""; $("#status").value = "ok";
   $("#uf").dispatchEvent(new Event("change")); };
 $("#ant").disabled = $("#prox").disabled = true;

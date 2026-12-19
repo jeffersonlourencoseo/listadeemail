@@ -109,6 +109,17 @@ def filtros(qs):
     ate = qs.get("ate", [""])[0]
     if ate.isdigit() and len(ate) == 4:
         w.append("inicio_atividade <= ?"); p.append(ate + "1231")
+    def nome_norm(v):
+        return [sem_acento(x).upper().strip() for x in v.split(",") if x.strip()]
+    inc = nome_norm(qs.get("nome", [""])[0])  # nome contém qualquer um destes (OU)
+    if inc:
+        w.append("(" + " or ".join(
+            "(upper(coalesce(nome_fantasia,'')) like ? or upper(coalesce(razao_social,'')) like ?)" for _ in inc) + ")")
+        for n in inc:
+            p += [f"%{n}%"] * 2
+    for n in nome_norm(qs.get("sem", [""])[0]):  # e não contém nenhum destes
+        w.append("not (upper(coalesce(nome_fantasia,'')) like ? or upper(coalesce(razao_social,'')) like ?)")
+        p += [f"%{n}%"] * 2
     busca = qs.get("texto", [""])[0].strip().upper()
     if busca:
         w.append("(upper(nome_fantasia) like ? or upper(razao_social) like ?)"); p += [f"%{busca}%"] * 2
