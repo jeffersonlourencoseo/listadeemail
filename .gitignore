@@ -1,0 +1,13 @@
+# Dados de empresas e contatos: NUNCA vão para o repositório (público, pesado e com dados de contato)
+dados/
+rfb/
+*.parquet
+*.duckdb
+*.csv
+*.xlsx
+*.zip
+*.log
+tmp_duckdb/
+.venv/
+v/
+__pycache__/
