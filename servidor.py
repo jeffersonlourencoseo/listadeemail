@@ -29,6 +29,26 @@ def _tel(c):  # a Receita grava "(0000) 00000000" quando não há telefone
 SELECT = ",".join(_tel(c) if c.startswith("telefone") else c for c in COLUNAS)
 
 
+# Nomes populares -> trecho do nome oficial do CNAE (sem acento)
+SINONIMOS = {
+    "dentista": "odontol", "dentistas": "odontol", "odontologia": "odontol", "ortodontista": "odontol",
+    "advogado": "advocat", "advogados": "advocat", "advocacia": "advocat",
+    "medico": "medic", "clinica": "clinica", "psicologo": "psicolog", "psicologia": "psicolog",
+    "contador": "contab", "contabilidade": "contab", "veterinario": "veterin",
+    "petshop": "animais de estimacao", "pet shop": "animais de estimacao",
+    "salao": "cabeleireiro", "barbearia": "cabeleireiro", "cabeleireiro": "cabeleireiro", "manicure": "manicure",
+    "academia": "ginastica", "mecanico": "veiculos automotores", "oficina": "veiculos automotores",
+    "eletricista": "instalacoes eletricas", "encanador": "instalacoes hidraulicas",
+    "pizzaria": "restaurantes", "lanchonete": "lanchonetes", "padaria": "padaria", "cafeteria": "lanchonetes",
+    "nutricionista": "nutri", "fonoaudiologo": "fonoaudiolog", "fisioterapeuta": "fisioterap",
+    "arquiteto": "arquitetura", "engenheiro": "engenharia", "imobiliaria": "imobili", "corretor": "imobili",
+    "escola": "ensino", "curso": "ensino", "autoescola": "ensino de condutores", "estetica": "estetica",
+    "farmacia": "farmac", "mercado": "supermercado", "mercadinho": "minimercado", "lavanderia": "lavanderia",
+    "despachante": "despachante", "dedetizacao": "controle de pragas", "chaveiro": "chaveiro",
+    "tatuagem": "tatuagem", "fotografo": "fotograf", "buffet": "buffet", "hotel": "hotel", "pousada": "hotel",
+}
+
+
 def sem_acento(s):
     return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
 
@@ -121,7 +141,10 @@ class H(BaseHTTPRequestHandler):
                 digitos = re.sub(r"\D", "", termo)  # aceita 8650-0/04, 8650004 ou 8650
                 itens = atividades()
                 if termo:
-                    itens = [a for a in itens if termo in sem_acento(a["nome"])
+                    # o termo e seus sinônimos (ex.: dentista -> odont)
+                    buscas = [termo] + [v for k, v in SINONIMOS.items() if k in termo or termo in k and len(termo) >= 4]
+                    itens = [a for a in itens
+                             if any(b in sem_acento(a["nome"]) for b in buscas)
                              or (digitos and a["cnae"].startswith(digitos))]
                 return self.enviar(itens[:40])
             if u.path == "/api/cidades":
