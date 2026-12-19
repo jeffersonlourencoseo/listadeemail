@@ -98,8 +98,8 @@ def filtros(qs):
     elif st == "sem_email":
         w.append("status_email = 'sem_email'")
     if qs.get("celular", ["0"])[0] == "1":
-        # A Receita grava celular com 8 dígitos começando em 6-9 (ou 9 dígitos começando em 9)
-        rx = r"\) (9[0-9]{8}|[6-9][0-9]{7})$"
+        # Qualquer telefone com DDD válido e 8 ou 9 dígitos (a Receita grava de formas diferentes por região)
+        rx = r"^\([1-9][0-9]\) [0-9]{8,9}$"
         w.append(f"(regexp_matches(coalesce(telefone1,''), '{rx}') or regexp_matches(coalesce(telefone2,''), '{rx}'))")
     if qs.get("matriz", ["0"])[0] == "1":
         w.append("matriz")
